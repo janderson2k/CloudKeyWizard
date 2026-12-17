@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -87,6 +88,15 @@ func sendPush(cfg PushbulletConfig, title, body string) (string, error) {
 	return created.Iden, nil
 }
 
+// pushesInFlight counts alerts still being sent -- see waitForPushes.
+var pushesInFlight sync.WaitGroup
+
+// waitForPushes blocks until every alert notifyAsync started has been sent or has failed (sendPush
+// gives up after 15s). The long-running server never needs it. A one-shot run does: exiting kills the
+// sending goroutine before the request has left the device, which is how every alert from a scheduled
+// LifeRaft job used to be lost.
+func waitForPushes() { pushesInFlight.Wait() }
+
 func notifyAsync(title, body string) {
 	cfg := LoadPushbulletConfig()
 	if !cfg.Enabled || cfg.Token == "" {
@@ -99,7 +109,9 @@ func notifyAsync(title, body string) {
 	// same callsign the command channel already uses, so it's the one consistent identifier across
 	// both directions of this integration.
 	taggedTitle := fmt.Sprintf("%s: %s", callsignPrefix(cfg), title)
+	pushesInFlight.Add(1)
 	go func() {
+		defer pushesInFlight.Done()
 		iden, err := sendPush(cfg, taggedTitle, body)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "pushbullet send failed: %v\n", err)

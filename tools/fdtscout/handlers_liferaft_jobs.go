@@ -6,9 +6,9 @@ import (
 	"net/http"
 )
 
-// lifeRaftJobView adds the in-memory "is this job running right now" flag and, when it is, a live
-// progress snapshot -- both UI-visibility concerns only, so neither belongs on the persisted
-// LifeRaftJob itself.
+// lifeRaftJobView adds the "is this job running right now" flag and, when it is, a live progress
+// snapshot -- both UI-visibility concerns only, so neither belongs on the persisted LifeRaftJob
+// itself.
 type lifeRaftJobView struct {
 	LifeRaftJob
 	Running  bool                  `json:"running"`
@@ -24,6 +24,9 @@ func handleLifeRaftJobsList(w http.ResponseWriter, r *http.Request, _ string) {
 	views := make([]lifeRaftJobView, len(jobs))
 	for i, j := range jobs {
 		progress := LifeRaftLiveProgress(j.ID)
+		if progress == nil {
+			progress = lifeRaftProgressElsewhere(j.ID) // a scheduled run lives in cron's process, not this one
+		}
 		views[i] = lifeRaftJobView{LifeRaftJob: j, Running: progress != nil, Progress: progress}
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -102,7 +105,9 @@ func handleLifeRaftJobRuns(w http.ResponseWriter, r *http.Request, _ string) {
 func handleLifeRaftJobStop(w http.ResponseWriter, r *http.Request, _ string) {
 	id := r.PathValue("id")
 	w.Header().Set("Content-Type", "application/json")
-	if !RequestLifeRaftStop(id) {
+	// Try this process's own run first, then a scheduled one. The ID check matters for the second:
+	// it writes a file into a folder named by the ID.
+	if !RequestLifeRaftStop(id) && !(validLifeRaftJobID.MatchString(id) && requestLifeRaftStopElsewhere(id)) {
 		w.WriteHeader(http.StatusConflict)
 		json.NewEncoder(w).Encode(map[string]string{"error": "this job isn't currently running"})
 		return

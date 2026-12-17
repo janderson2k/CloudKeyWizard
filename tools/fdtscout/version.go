@@ -5,8 +5,8 @@ package main
 // installs this one. Bump these together with the changelog below whenever this Go source changes
 // and gets recompiled/re-embedded.
 const (
-	Version   = "2.9.0"
-	BuildDate = "2026-09-25"
+	Version   = "2.9.1"
+	BuildDate = "2026-12-17"
 )
 
 type ChangelogEntry struct {
@@ -16,6 +16,14 @@ type ChangelogEntry struct {
 }
 
 var Changelog = []ChangelogEntry{
+	{
+		Version: "2.9.1",
+		Date:    "2026-12-17",
+		Notes: []string{
+			"Fixed: a scheduled LifeRaft backup never sent its Pushbullet alert. The backup's own process exited before the message had left the device, so only \"Run now\" alerts arrived.",
+			"Fixed: a scheduled backup showed as \"Interrupted\" while it was still working, with no progress and no way to stop it. It now shows as running, with live progress, and Stop works.",
+		},
+	},
 	{
 		Version: "2.9.0",
 		Date:    "2026-09-25",

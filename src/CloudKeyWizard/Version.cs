@@ -7,8 +7,8 @@ namespace CloudKeyWizard;
 /// short in-app version).</summary>
 public static class AppVersion
 {
-    public const string Version = "2.22.0";
-    public const string BuildDate = "2026-09-25";
+    public const string Version = "2.22.1";
+    public const string BuildDate = "2026-12-17";
 
     /// <summary>The FDT.Scout version actually bundled/embedded in THIS build (Scripts/fdtscout/
     /// fdtscout-arm64) -- must be bumped by hand alongside tools/fdtscout/version.go's own Version
@@ -18,12 +18,16 @@ public static class AppVersion
     /// version-check against an already-converted device's installed FDT.Scout (fdtscout -version
     /// over SSH) to tell the operator whether re-running that Extra would actually install
     /// something newer.</summary>
-    public const string BundledFdtScoutVersion = "2.9.0";
+    public const string BundledFdtScoutVersion = "2.9.1";
 
     public sealed record ChangelogEntry(string Version, string Date, string[] Notes);
 
     public static readonly ChangelogEntry[] Changelog =
     {
+        new("2.22.1", "2026-12-17", new[]
+        {
+            "Bundled FDT.Scout console upgraded to 2.9.1: fixed two problems with scheduled LifeRaft backups. Their Pushbullet alerts were never sent, because the backup's process exited before the message went out; and while running they showed as \"Interrupted\", with no progress or Stop. Update each Scout to get the fix.",
+        }),
         new("2.22.0", "2026-09-25", new[]
         {
             "Bundled FDT.Scout console upgraded to 2.9.0: fixed a real bug where editing a job didn't show up in the jobs list until a manual page refresh; Enable/Disable is now its own quick-toggle button next to Run now; Run now now turns into Stop while a job is running instead of just greying out; and the Apps tab can now check GitHub for a newer FDT.Scout release and update itself directly, without needing to reconnect through this wizard over SSH.",

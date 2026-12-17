@@ -21,8 +21,8 @@ that same folder) remain under those terms, unmodified.
 discussed-but-not-built features, a map of what exists today and where it lives, and a
 session-by-session changelog. Keep it up to date as the source of truth for "where did we leave off."
 
-Version 2.22.0 (also shown in-app: Help → About / View Changelog). FDT.Scout, the optional web
-console, is versioned independently (currently 2.9.0, its own About tab). Provided for
+Version 2.22.1 (also shown in-app: Help → About / View Changelog). FDT.Scout, the optional web
+console, is versioned independently (currently 2.9.1, its own About tab). Provided for
 informational and convenience purposes only, as-is, no warranty — use at your own risk; not
 affiliated with or endorsed by Ubiquiti Inc.
 

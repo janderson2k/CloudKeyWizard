@@ -285,9 +285,10 @@ func runLifeRaftScheduledJob(jobID string) {
 		fmt.Fprintf(os.Stderr, "liferaft: couldn't acquire run lock: %v\n", err)
 		os.Exit(1)
 	}
-	defer unlock()
 
 	result := RunLifeRaftJob(*job)
+	unlock()        // let the next queued job start while this process is still sending
+	waitForPushes() // exiting with an alert still in flight drops it
 	if result.Err != nil {
 		fmt.Fprintf(os.Stderr, "liferaft: job %s failed: %v\n", job.Label, result.Err)
 		os.Exit(1)

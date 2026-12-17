@@ -144,10 +144,11 @@ type liferaftLiveProgress struct {
 	BytesTransferred int64     `json:"bytesTransferred"`
 }
 
-// liferaftRunningSet tracks which jobs are mid-run right now, and their live progress -- in-memory
-// only, never persisted, so it can never go stale across a restart the way a disk-backed flag
-// could. The run lock (acquireLifeRaftRunLock) already guarantees only one job runs at a time
-// across the whole device; this is purely a UI-visibility mechanism, not a second concurrency guard.
+// liferaftRunningSet tracks the runs THIS process owns, and their live progress. A scheduled run
+// belongs to cron's own process, so each update is also mirrored to the job folder for the web server
+// to read -- see liferaft_runstate.go. The run lock (acquireLifeRaftRunLock) already guarantees only
+// one job runs at a time across the whole device; this is purely a UI-visibility mechanism, not a
+// second concurrency guard.
 var (
 	liferaftRunningMu  sync.Mutex
 	liferaftRunningSet = map[string]*liferaftLiveProgress{}
@@ -156,7 +157,9 @@ var (
 func startLifeRaftJobProgress(jobID string, startedAt time.Time) {
 	liferaftRunningMu.Lock()
 	defer liferaftRunningMu.Unlock()
-	liferaftRunningSet[jobID] = &liferaftLiveProgress{StartedAt: startedAt}
+	p := &liferaftLiveProgress{StartedAt: startedAt}
+	liferaftRunningSet[jobID] = p
+	writeLifeRaftProgress(jobID, *p, true)
 }
 
 func clearLifeRaftJobProgress(jobID string) {
@@ -170,6 +173,7 @@ func setLifeRaftFilesTotal(jobID string, total int) {
 	defer liferaftRunningMu.Unlock()
 	if p, ok := liferaftRunningSet[jobID]; ok {
 		p.FilesTotal = total
+		writeLifeRaftProgress(jobID, *p, true)
 	}
 }
 
@@ -182,6 +186,7 @@ func updateLifeRaftLiveProgress(jobID string, processed, added, changed, deleted
 		p.FilesChanged = changed
 		p.FilesDeleted = deleted
 		p.BytesTransferred = bytes
+		writeLifeRaftProgress(jobID, *p, false)
 	}
 }
 
@@ -231,8 +236,10 @@ func beginLifeRaftCancellable(jobID string) (checkStop func() bool) {
 		case <-ch:
 			return true
 		default:
-			return false
 		}
+		// Stop pressed on the web page reaches a run in cron's process as a file, not this channel.
+		_, err := os.Stat(jobStopPath(jobID))
+		return err == nil
 	}
 }
 
@@ -277,15 +284,17 @@ func ListLifeRaftRuns(jobID string) []LifeRaftRunResult {
 // manifest, apply changes with deletion-protection, save the new manifest, prune expired
 // versions, and record the run. Always records a run, even a hard failure, so the run history is
 // never silently missing an attempt that actually happened.
-func RunLifeRaftJob(job LifeRaftJob) LifeRaftRunResult {
+func RunLifeRaftJob(job LifeRaftJob) (result LifeRaftRunResult) {
 	startedAt := time.Now().UTC()
+	release := holdLifeRaftRunLock(job.ID)
+	defer release() // registered first -> runs last, after the run is recorded below
 	startLifeRaftJobProgress(job.ID, startedAt)
-	defer clearLifeRaftJobProgress(job.ID) // registered first -> runs last, after the run is recorded below
+	defer clearLifeRaftJobProgress(job.ID)
 
 	checkStop := beginLifeRaftCancellable(job.ID)
 	defer endLifeRaftCancellable(job.ID)
 
-	result := LifeRaftRunResult{ID: randomLifeRaftID("run"), JobID: job.ID, StartedAt: startedAt, Status: "running"}
+	result = LifeRaftRunResult{ID: randomLifeRaftID("run"), JobID: job.ID, StartedAt: startedAt, Status: "running"}
 	upsertLifeRaftRun(result) // durable placeholder -- see upsertLifeRaftRun's own doc comment for why
 
 	defer func() {
