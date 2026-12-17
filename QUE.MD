@@ -2126,3 +2126,29 @@ on needs both assets attached.
   [`v2.22.0`](https://github.com/janderson2k/CloudKeyWizard/releases/tag/v2.22.0) with both
   `CloudKeyWizard.exe` and `fdtscout-arm64` attached. CloudKeyWizard now 2.22.0, bundled FDT.Scout
   now 2.9.0.
+
+### 2026-12-17 -- scheduled LifeRaft runs: alerts never sent, shown as "Interrupted" (v2.22.1)
+
+Found by reading the code while designing the offsite-backup feature, then **reproduced on real Linux
+before changing anything**. Both faults came from one fact: cron runs a scheduled job in its own
+process (`fdtscout -liferaft-run <id>`), not in the web server.
+
+- **Alerts**: `notifyAsync` sends from a goroutine, and the cron process exited right after the run,
+  killing it. Failed and partial scheduled runs never pushed anything; only "Run now" did. Now a
+  `WaitGroup` tracks sends and the cron path waits for them (bounded by the existing 15s timeout),
+  after releasing the queue lock. Earlier entries that describe per-job alerts as working were
+  wrong for scheduled runs.
+- **Status**: progress, the running flag and Stop lived in the owning process's memory. New
+  `liferaft_runstate.go`: a per-job `flock` (dropped by the kernel if the process dies, so a crash
+  still reads as "Interrupted"), a `.progress.json` mirror, and a `.stop` file.
+- **Verified**: a harness builds the real package for linux/amd64 with only the mount check, free
+  space and backup source faked, and runs it in WSL against a fake TLS Pushbullet. Unchanged code:
+  0 pushes for failed and partial runs, `running=false` mid-run, Stop returned 409. Fixed code: 1
+  push each, `running=true` with progress, Stop cancels the run, no alert on success or cancel,
+  `kill -9` still reads as interrupted, the next run is clean, and Run now is unchanged. The harness
+  lived in a session scratchpad and is not in the repo.
+- **Not tested on the Cloud Key itself.** A scheduled run already in progress during an update
+  finishes on the old code.
+- Published as `publish-v58` and GitHub Release
+  [`v2.22.1`](https://github.com/janderson2k/CloudKeyWizard/releases/tag/v2.22.1) with both
+  `CloudKeyWizard.exe` and `fdtscout-arm64`. CloudKeyWizard 2.22.1, bundled FDT.Scout 2.9.1.
